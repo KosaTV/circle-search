@@ -45,6 +45,16 @@ impl Lasso {
         b.w < MIN_SIZE && b.h < MIN_SIZE
     }
 
+    // quick drag = few points, makes a thin sliver instead of a loop.
+    // just use the rect in that case
+    pub fn finish(self) -> Self {
+        if self.points.len() >= 6 {
+            return self;
+        }
+        let b = self.bounds();
+        Self { points: vec![(b.x, b.y), (b.x + b.w, b.y), (b.x + b.w, b.y + b.h), (b.x, b.y + b.h)] }
+    }
+
     // smoothing: curve through midpoints of segments
     pub fn trace(&self, cr: &cairo::Context, closed: bool) {
         cr.new_path();

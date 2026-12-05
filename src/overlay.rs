@@ -212,7 +212,7 @@ impl Session {
         if stroke.is_click() {
             return;
         }
-        let lasso = stroke;
+        let lasso = stroke.finish();
         let screens = self.screens.borrow();
         let screen = &screens[index];
         screen.hint.set_visible(false);
