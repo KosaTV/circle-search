@@ -254,7 +254,6 @@ impl Session {
         let screen = &screens[index];
         screen.hint.set_visible(false);
         let area = padded(lasso.bounds(), screen.rect);
-        eprintln!("selection: {:?}", area);
         screen.panel.show_at(area, screen.rect.w, screen.rect.h);
         // keyboard only on the screen with the panel
         for (i, other) in screens.iter().enumerate() {
