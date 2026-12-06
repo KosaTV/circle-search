@@ -1,6 +1,7 @@
 //! Actions. Anything slow runs on a thread and sends `Update`s back.
 
 pub mod ocr;
+pub mod qr;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -9,20 +10,23 @@ use std::sync::{Arc, Mutex, mpsc};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     Text,
+    Qr,
 }
 
 impl Action {
-    pub const ALL: &[Action] = &[Action::Text];
+    pub const ALL: &[Action] = &[Action::Text, Action::Qr];
 
     pub fn label(self) -> &'static str {
         match self {
             Action::Text => "Tekst",
+            Action::Qr => "QR",
         }
     }
 
     pub fn icon(self) -> &'static str {
         match self {
             Action::Text => "format-justify-left-symbolic",
+            Action::Qr => "view-grid-symbolic",
         }
     }
 }

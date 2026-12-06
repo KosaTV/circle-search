@@ -1,5 +1,6 @@
 //! Fullscreen layer-shell window on every monitor + shared state
 
+use crate::actions::qr;
 use crate::actions::{self, Action, Running, Update, ocr};
 use crate::capture;
 use crate::capture::{Rect, Screenshot};
@@ -309,6 +310,7 @@ impl Session {
     fn run_action(self: &Rc<Self>, action: Action) {
         match action {
             Action::Text => self.ocr(),
+            Action::Qr => self.qr(),
         }
     }
 
@@ -360,6 +362,22 @@ impl Session {
                 let _ = tx.send(Update::Status(e));
             }
         }
+    }
+
+    fn qr(self: &Rc<Self>) {
+        let tx = self.start_job("Szukanie kodu QR…", true);
+        let found = self.crop(1.0).ok().and_then(|img| qr::decode(&img));
+
+        let Some(text) = found else {
+            let _ = tx.send(Update::Status("Nie znaleziono kodu QR - zakreśl go dokładniej.".into()));
+            return;
+        };
+        system::copy_text(&text);
+        if actions::is_url(&text) {
+            let _ = tx.send(Update::Link(text.clone()));
+        }
+        let _ = tx.send(Update::Status("Kod QR odczytany i skopiowany ✓".into()));
+        let _ = tx.send(Update::Text(text));
     }
 
     /// for testing: CIRCLE_SEARCH_SELECT="screen,x,y,w,h[,action]"

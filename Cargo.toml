@@ -10,6 +10,7 @@ repository = "https://github.com/KosaTV/circle-search"
 cairo-rs = { version = "0.22", features = ["png"] }
 gtk = { version = "0.11", package = "gtk4", features = ["v4_14"] }
 gtk4-layer-shell = "0.9"
+rqrr = { version = "0.11", default-features = false }
 
 [profile.release]
 lto = "thin"
