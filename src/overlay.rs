@@ -15,6 +15,9 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+// tesseract is bad at small screen text
+const OCR_ZOOM: f64 = 2.0;
+
 const PADDING: f64 = 6.0;
 
 struct Screen {
@@ -351,7 +354,7 @@ impl Session {
     fn ocr(self: &Rc<Self>) {
         let tx = self.start_job("Rozpoznawanie tekstu…", true);
         let image = self.cache_dir.join("selection-ocr.png");
-        match self.crop(1.0).and_then(|img| capture::save_png(&img, &image)) {
+        match self.crop(OCR_ZOOM).and_then(|img| capture::save_png(&img, &image)) {
             Ok(()) => ocr::run(image, tx, self.running()),
             Err(e) => {
                 let _ = tx.send(Update::Status(e));
