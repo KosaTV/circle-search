@@ -17,6 +17,10 @@ impl Rect {
         let g = m.geometry();
         Self { x: g.x() as f64, y: g.y() as f64, w: g.width() as f64, h: g.height() as f64 }
     }
+
+    pub fn translate(self, dx: f64, dy: f64) -> Self {
+        Self { x: self.x + dx, y: self.y + dy, ..self }
+    }
 }
 
 pub struct Screenshot {
@@ -90,6 +94,26 @@ impl Screenshot {
         cr.set_source_surface(&self.surface, -px.x, -px.y)?;
         cr.paint()
     }
+
+    /// `area` in desktop coords, zoom > 1 for ocr / small qr codes
+    pub fn crop(&self, area: Rect, zoom: f64) -> Result<cairo::ImageSurface, cairo::Error> {
+        let px = self.to_pixels(area);
+        let w = ((px.w * zoom).round() as i32).max(1);
+        let h = ((px.h * zoom).round() as i32).max(1);
+        let out = cairo::ImageSurface::create(cairo::Format::Rgb24, w, h)?;
+        let cr = cairo::Context::new(&out)?;
+        cr.scale(zoom, zoom);
+        cr.set_source_surface(&self.surface, -px.x, -px.y)?;
+        cr.source().set_filter(cairo::Filter::Best);
+        cr.paint()?;
+        drop(cr);
+        Ok(out)
+    }
+}
+
+pub fn save_png(surface: &cairo::ImageSurface, path: &Path) -> Result<(), String> {
+    let mut f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    surface.write_to_png(&mut f).map_err(|e| e.to_string())
 }
 
 fn desktop_bounds(monitors: &[gdk::Monitor]) -> Rect {

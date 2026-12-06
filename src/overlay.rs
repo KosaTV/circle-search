@@ -1,29 +1,44 @@
 //! Fullscreen layer-shell window on every monitor + shared state
 
+use crate::actions::{self, Action, Running, Update, ocr};
+use crate::capture;
 use crate::capture::{Rect, Screenshot};
 use crate::lasso::{self, Lasso};
+use crate::panel::{Event, Panel};
+use crate::system;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::Duration;
+
+const PADDING: f64 = 6.0;
 
 struct Screen {
     window: gtk::ApplicationWindow,
     rect: Rect,
     canvas: gtk::DrawingArea,
     hint: gtk::Label,
+    panel: Rc<Panel>,
 }
 
 struct Selection {
     screen: usize,
     lasso: Lasso,
+    // relative to the screen
+    area: Rect,
 }
 
 #[derive(Default)]
 struct State {
     stroke: Option<(usize, Lasso)>,
     selection: Option<Selection>,
+    // ignore updates from older actions
+    job: u64,
+    running: Running,
 }
 
 pub struct Session {
@@ -31,6 +46,7 @@ pub struct Session {
     shot: Screenshot,
     screens: RefCell<Vec<Screen>>,
     state: RefCell<State>,
+    cache_dir: PathBuf,
 }
 
 impl Session {
@@ -46,8 +62,13 @@ impl Session {
         let shot = Screenshot::take(&cache_dir, &monitors)?;
         load_css(&display);
 
-        let session =
-            Rc::new(Self { app: app.clone(), shot, screens: RefCell::default(), state: RefCell::default() });
+        let session = Rc::new(Self {
+            app: app.clone(),
+            shot,
+            screens: RefCell::default(),
+            state: RefCell::default(),
+            cache_dir,
+        });
         let screens = monitors.iter().enumerate().map(|(i, m)| session.build_screen(i, m)).collect();
         session.screens.replace(screens);
         for screen in session.screens.borrow().iter() {
@@ -61,6 +82,7 @@ impl Session {
     }
 
     pub fn close(&self) {
+        self.state.borrow().running.kill();
         for screen in self.screens.borrow().iter() {
             screen.window.set_visible(false);
         }
@@ -103,6 +125,14 @@ impl Session {
         hint.set_margin_top(28);
         hint.set_can_target(false);
         overlay.add_overlay(&hint);
+
+        let weak = Rc::downgrade(self);
+        let panel = Panel::new(Rc::new(move |event| {
+            if let Some(session) = weak.upgrade() {
+                session.handle(event);
+            }
+        }));
+        overlay.add_overlay(&panel.root);
 
         window.set_child(Some(&overlay));
 
@@ -158,7 +188,7 @@ impl Session {
         });
         window.add_controller(keys);
 
-        Screen { window, rect, canvas, hint }
+        Screen { window, rect, canvas, hint, panel }
     }
 
     // --- drawing the selection -------------------------------------------
@@ -195,8 +225,11 @@ impl Session {
             let mut state = self.state.borrow_mut();
             state.stroke = Some((index, Lasso::new(x, y)));
             state.selection = None;
+            state.running.kill();
+            state.job += 1;
         }
         for screen in self.screens.borrow().iter() {
+            screen.panel.hide();
             screen.canvas.queue_draw();
         }
     }
@@ -216,9 +249,114 @@ impl Session {
         let screens = self.screens.borrow();
         let screen = &screens[index];
         screen.hint.set_visible(false);
+        let area = padded(lasso.bounds(), screen.rect);
+        eprintln!("selection: {:?}", area);
+        screen.panel.show_at(area, screen.rect.w, screen.rect.h);
+        // keyboard only on the screen with the panel
+        for (i, other) in screens.iter().enumerate() {
+            let mode = if i == index { KeyboardMode::Exclusive } else { KeyboardMode::None };
+            other.window.set_keyboard_mode(mode);
+        }
         drop(screens);
 
-        self.state.borrow_mut().selection = Some(Selection { screen: index, lasso });
+        self.state.borrow_mut().selection = Some(Selection { screen: index, lasso, area });
+        if let Err(e) = self.save_selection() {
+            self.with_panel(|p| p.set_status(&format!("Nie udało się wyciąć zaznaczenia: {e}")));
+        }
+    }
+
+    // --- actions -----------------------------------------------------------
+
+    fn selection_path(&self) -> PathBuf {
+        self.cache_dir.join("selection.png")
+    }
+
+    fn crop(&self, zoom: f64) -> Result<cairo::ImageSurface, String> {
+        let state = self.state.borrow();
+        let sel = state.selection.as_ref().ok_or("Brak zaznaczenia")?;
+        let screen = self.screens.borrow()[sel.screen].rect;
+        self.shot.crop(sel.area.translate(screen.x, screen.y), zoom).map_err(|e| e.to_string())
+    }
+
+    fn save_selection(&self) -> Result<(), String> {
+        capture::save_png(&self.crop(1.0)?, &self.selection_path())
+    }
+
+    fn with_panel(&self, f: impl FnOnce(&Panel)) {
+        let index = self.state.borrow().selection.as_ref().map(|s| s.screen);
+        if let Some(i) = index {
+            f(&self.screens.borrow()[i].panel);
+        }
+    }
+
+    fn running(&self) -> Running {
+        self.state.borrow().running.clone()
+    }
+
+    fn handle(self: &Rc<Self>, event: Event) {
+        match event {
+            Event::Action(action) => self.run_action(action),
+            Event::OpenLink(url) => {
+                system::open_uri(&url);
+                self.close();
+            }
+        }
+    }
+
+    fn run_action(self: &Rc<Self>, action: Action) {
+        match action {
+            Action::Text => self.ocr(),
+        }
+    }
+
+    /// kills the previous action, returns channel for the new one
+    fn start_job(self: &Rc<Self>, status: &str, clear_text: bool) -> actions::Sender {
+        let job = {
+            let mut state = self.state.borrow_mut();
+            state.running.kill();
+            state.job += 1;
+            state.job
+        };
+        self.with_panel(|p| {
+            p.clear(clear_text);
+            p.set_status(status);
+        });
+
+        let (tx, rx) = mpsc::channel();
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(30), move || {
+            let Some(session) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if session.state.borrow().job != job {
+                return glib::ControlFlow::Break;
+            }
+            loop {
+                match rx.try_recv() {
+                    Ok(update) => session.apply(update),
+                    Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => return glib::ControlFlow::Break,
+                }
+            }
+        });
+        tx
+    }
+
+    fn apply(&self, update: Update) {
+        match update {
+            Update::Status(text) => self.with_panel(|p| p.set_status(&text)),
+            Update::Text(text) => self.with_panel(|p| p.set_text(&text)),
+            Update::Link(url) => self.with_panel(|p| p.set_link(url)),
+        }
+    }
+
+    fn ocr(self: &Rc<Self>) {
+        let tx = self.start_job("Rozpoznawanie tekstu…", true);
+        let image = self.cache_dir.join("selection-ocr.png");
+        match self.crop(1.0).and_then(|img| capture::save_png(&img, &image)) {
+            Ok(()) => ocr::run(image, tx, self.running()),
+            Err(e) => {
+                let _ = tx.send(Update::Status(e));
+            }
+        }
     }
 
     /// for testing: CIRCLE_SEARCH_SELECT="screen,x,y,w,h[,action]"
@@ -231,6 +369,9 @@ impl Session {
             eprintln!("CIRCLE_SEARCH_SELECT: expected screen,x,y,w,h[,action]");
             return;
         }
+        let action = parts.get(5).and_then(|name| {
+            Action::ALL.iter().copied().find(|a| format!("{a:?}").eq_ignore_ascii_case(name))
+        });
 
         let weak = Rc::downgrade(self);
         glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
@@ -243,8 +384,17 @@ impl Session {
                 session.extend_stroke(cx + a.cos() * w / 2.0, cy + a.sin() * h / 2.0);
             }
             session.finish_stroke();
+            if let Some(action) = action {
+                session.run_action(action);
+            }
         });
     }
+}
+
+fn padded(r: Rect, screen: Rect) -> Rect {
+    let x = (r.x - PADDING).max(0.0);
+    let y = (r.y - PADDING).max(0.0);
+    Rect { x, y, w: (r.x + r.w + PADDING).min(screen.w) - x, h: (r.y + r.h + PADDING).min(screen.h) - y }
 }
 
 fn load_css(display: &gdk::Display) {

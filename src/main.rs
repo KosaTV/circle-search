@@ -1,6 +1,8 @@
+mod actions;
 mod capture;
 mod lasso;
 mod overlay;
+mod panel;
 mod system;
 
 use gtk::glib;
