@@ -122,7 +122,7 @@ impl Session {
         let canvas = gtk::DrawingArea::new();
         overlay.add_overlay(&canvas);
 
-        let hint = gtk::Label::new(Some("Zakresl cos aby wyszukac  ·  Esc - zamknij"));
+        let hint = gtk::Label::new(Some("Zakreśl coś, aby wyszukać  ·  Esc - zamknij"));
         hint.add_css_class("hint");
         hint.set_halign(gtk::Align::Center);
         hint.set_valign(gtk::Align::Start);
