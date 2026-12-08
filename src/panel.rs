@@ -3,8 +3,8 @@
 use crate::actions::Action;
 use crate::capture::Rect;
 use crate::system;
-use gtk::prelude::*;
 use gtk::pango;
+use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 

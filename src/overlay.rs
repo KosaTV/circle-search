@@ -1,8 +1,8 @@
 //! Fullscreen layer-shell window on every monitor + shared state
 
-use crate::actions::{self, ocr, Action, Running, Update};
 use crate::actions::ask;
 use crate::actions::qr;
+use crate::actions::{self, Action, Running, Update, ocr};
 use crate::capture;
 use crate::capture::{Rect, Screenshot};
 use crate::lasso::{self, Lasso};
@@ -12,8 +12,8 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -194,13 +194,7 @@ impl Session {
         });
         window.add_controller(keys);
 
-        Screen {
-            window,
-            rect,
-            canvas,
-            hint,
-            panel,
-        }
+        Screen { window, rect, canvas, hint, panel }
     }
 
     // --- drawing the selection -------------------------------------------
@@ -368,8 +362,7 @@ impl Session {
     fn ocr(self: &Rc<Self>) {
         let tx = self.start_job("Rozpoznawanie tekstu…", true);
         let image = self.cache_dir.join("selection-ocr.png");
-        match self.crop(OCR_ZOOM).and_then(
-        |img| capture::save_png(&img, &image)) {
+        match self.crop(OCR_ZOOM).and_then(|img| capture::save_png(&img, &image)) {
             Ok(()) => ocr::run(image, tx, self.running()),
             Err(e) => {
                 let _ = tx.send(Update::Status(e));

@@ -6,7 +6,7 @@ pub mod qr;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -16,11 +16,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: &[Action] = &[
-        Action::Ask,
-        Action::Text,
-        Action::Qr,
-    ];
+    pub const ALL: &[Action] = &[Action::Ask, Action::Text, Action::Qr];
 
     pub fn label(self) -> &'static str {
         match self {

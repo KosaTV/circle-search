@@ -62,7 +62,6 @@ fn stream(req: &Request, tx: &Sender, running: &Running) -> Result<(), String> {
     running.set(child.id());
     let stdout = child.stdout.take().expect("stdout is piped");
 
-
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
         let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };

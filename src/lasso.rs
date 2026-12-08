@@ -1,4 +1,3 @@
-
 use crate::capture::Rect;
 use gtk::cairo;
 

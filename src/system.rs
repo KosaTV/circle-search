@@ -1,4 +1,3 @@
-
 use gtk::prelude::*;
 use std::io::Write;
 use std::os::unix::process::CommandExt;
