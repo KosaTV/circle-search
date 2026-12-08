@@ -1,7 +1,8 @@
 //! Fullscreen layer-shell window on every monitor + shared state
 
+use crate::actions::{self, ocr, Action, Running, Update};
+use crate::actions::ask;
 use crate::actions::qr;
-use crate::actions::{self, Action, Running, Update, ocr};
 use crate::capture;
 use crate::capture::{Rect, Screenshot};
 use crate::lasso::{self, Lasso};
@@ -11,8 +12,8 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -43,6 +44,7 @@ struct State {
     // ignore updates from older actions
     job: u64,
     running: Running,
+    conversation: Option<String>,
 }
 
 pub struct Session {
@@ -192,7 +194,13 @@ impl Session {
         });
         window.add_controller(keys);
 
-        Screen { window, rect, canvas, hint, panel }
+        Screen {
+            window,
+            rect,
+            canvas,
+            hint,
+            panel,
+        }
     }
 
     // --- drawing the selection -------------------------------------------
@@ -231,6 +239,7 @@ impl Session {
             state.selection = None;
             state.running.kill();
             state.job += 1;
+            state.conversation = None;
         }
         for screen in self.screens.borrow().iter() {
             screen.panel.hide();
@@ -299,6 +308,7 @@ impl Session {
     fn handle(self: &Rc<Self>, event: Event) {
         match event {
             Event::Action(action) => self.run_action(action),
+            Event::Ask(question) => self.ask(Some(question)),
             Event::OpenLink(url) => {
                 system::open_uri(&url);
                 self.close();
@@ -308,6 +318,7 @@ impl Session {
 
     fn run_action(self: &Rc<Self>, action: Action) {
         match action {
+            Action::Ask => self.ask(None),
             Action::Text => self.ocr(),
             Action::Qr => self.qr(),
         }
@@ -348,14 +359,17 @@ impl Session {
         match update {
             Update::Status(text) => self.with_panel(|p| p.set_status(&text)),
             Update::Text(text) => self.with_panel(|p| p.set_text(&text)),
+            Update::Append(text) => self.with_panel(|p| p.append(&text)),
             Update::Link(url) => self.with_panel(|p| p.set_link(url)),
+            Update::Conversation(id) => self.state.borrow_mut().conversation = Some(id),
         }
     }
 
     fn ocr(self: &Rc<Self>) {
         let tx = self.start_job("Rozpoznawanie tekstu…", true);
         let image = self.cache_dir.join("selection-ocr.png");
-        match self.crop(OCR_ZOOM).and_then(|img| capture::save_png(&img, &image)) {
+        match self.crop(OCR_ZOOM).and_then(
+        |img| capture::save_png(&img, &image)) {
             Ok(()) => ocr::run(image, tx, self.running()),
             Err(e) => {
                 let _ = tx.send(Update::Status(e));
@@ -377,6 +391,20 @@ impl Session {
         }
         let _ = tx.send(Update::Status("Kod QR odczytany i skopiowany ✓".into()));
         let _ = tx.send(Update::Text(text));
+    }
+
+    // button = new conversation, typed question = follow-up
+    fn ask(self: &Rc<Self>, question: Option<String>) {
+        let resume = match &question {
+            Some(_) => self.state.borrow().conversation.clone(),
+            None => None,
+        };
+        let tx = self.start_job("Claude patrzy na zaznaczenie…", true);
+        if let Some(q) = &question {
+            let _ = tx.send(Update::Text(format!("❯ {q}\n\n")));
+        }
+        let request = ask::Request { image: self.selection_path(), question, resume };
+        ask::run(request, tx, self.running());
     }
 
     /// for testing: CIRCLE_SEARCH_SELECT="screen,x,y,w,h[,action]"

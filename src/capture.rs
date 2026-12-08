@@ -1,3 +1,4 @@
+
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use std::path::Path;
@@ -94,6 +95,7 @@ impl Screenshot {
         cr.set_source_surface(&self.surface, -px.x, -px.y)?;
         cr.paint()
     }
+
 
     /// `area` in desktop coords, zoom > 1 for ocr / small qr codes
     pub fn crop(&self, area: Rect, zoom: f64) -> Result<cairo::ImageSurface, cairo::Error> {

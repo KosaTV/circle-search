@@ -1,23 +1,30 @@
 //! Actions. Anything slow runs on a thread and sends `Update`s back.
 
+pub mod ask;
 pub mod ocr;
 pub mod qr;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{mpsc, Arc, Mutex};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
+    Ask,
     Text,
     Qr,
 }
 
 impl Action {
-    pub const ALL: &[Action] = &[Action::Text, Action::Qr];
+    pub const ALL: &[Action] = &[
+        Action::Ask,
+        Action::Text,
+        Action::Qr,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Action::Ask => "Zapytaj AI",
             Action::Text => "Tekst",
             Action::Qr => "QR",
         }
@@ -25,6 +32,7 @@ impl Action {
 
     pub fn icon(self) -> &'static str {
         match self {
+            Action::Ask => "starred-symbolic",
             Action::Text => "format-justify-left-symbolic",
             Action::Qr => "view-grid-symbolic",
         }
@@ -34,7 +42,9 @@ impl Action {
 pub enum Update {
     Status(String),
     Text(String),
+    Append(String),
     Link(String),
+    Conversation(String),
 }
 
 pub type Sender = mpsc::Sender<Update>;

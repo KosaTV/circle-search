@@ -3,8 +3,8 @@
 use crate::actions::Action;
 use crate::capture::Rect;
 use crate::system;
-use gtk::pango;
 use gtk::prelude::*;
+use gtk::pango;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -14,11 +14,13 @@ const SCREEN_MARGIN: f64 = 16.0;
 
 pub enum Event {
     Action(Action),
+    Ask(String),
     OpenLink(String),
 }
 
 pub struct Panel {
     pub root: gtk::Box,
+    entry: gtk::Entry,
     status: gtk::Label,
     result: gtk::Label,
     scroll: gtk::ScrolledWindow,
@@ -46,6 +48,18 @@ impl Panel {
             buttons.append(&button);
         }
         root.append(&buttons);
+
+        let entry = gtk::Entry::new();
+        entry.set_placeholder_text(Some("Zapytaj o zaznaczenie…  (Enter)"));
+        let on_ask = on_event.clone();
+        entry.connect_activate(move |entry| {
+            let question = entry.text().trim().to_owned();
+            if !question.is_empty() {
+                entry.set_text("");
+                on_ask(Event::Ask(question));
+            }
+        });
+        root.append(&entry);
 
         let status = gtk::Label::new(None);
         status.add_css_class("status");
@@ -83,8 +97,17 @@ impl Panel {
         footer.append(&copy);
         root.append(&footer);
 
-        let panel =
-            Rc::new(Self { root, status, result, scroll, footer, copy, open_link, link: RefCell::default() });
+        let panel = Rc::new(Self {
+            root,
+            entry,
+            status,
+            result,
+            scroll,
+            footer,
+            copy,
+            open_link,
+            link: RefCell::default(),
+        });
 
         let weak = Rc::downgrade(&panel);
         panel.copy.connect_clicked(move |button| {
@@ -124,6 +147,7 @@ impl Panel {
 
         self.clear(true);
         self.root.set_visible(true);
+        self.entry.grab_focus();
     }
 
     pub fn hide(&self) {
@@ -149,6 +173,15 @@ impl Panel {
         self.result.set_text(text);
         self.scroll.set_visible(!text.is_empty());
         self.footer.set_visible(!text.is_empty());
+    }
+
+    pub fn append(&self, text: &str) {
+        let mut all = self.result.text().to_string();
+        all.push_str(text);
+        self.set_text(&all);
+        // scroll to bottom, idle so the label is resized first
+        let adj = self.scroll.vadjustment();
+        gtk::glib::idle_add_local_once(move || adj.set_value(adj.upper()));
     }
 
     pub fn set_link(&self, url: String) {

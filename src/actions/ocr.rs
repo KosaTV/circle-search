@@ -1,6 +1,6 @@
 //! Text recognition with tesseract.
 
-use super::{Running, Sender, Update, run_captured};
+use super::{run_captured, Running, Sender, Update};
 use crate::system;
 use std::path::PathBuf;
 use std::process::Command;
