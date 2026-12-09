@@ -372,7 +372,9 @@ impl Session {
 
     fn qr(self: &Rc<Self>) {
         let tx = self.start_job("Szukanie kodu QR…", true);
-        let found = self.crop(1.0).ok().and_then(|img| qr::decode(&img));
+        // small codes only get found after upscaling
+        let found =
+            [1.0, 2.0].into_iter().find_map(|zoom| self.crop(zoom).ok().and_then(|img| qr::decode(&img)));
 
         let Some(text) = found else {
             let _ = tx.send(Update::Status("Nie znaleziono kodu QR - zakreśl go dokładniej.".into()));
