@@ -131,19 +131,22 @@ impl Panel {
         let left = (sel.x + sel.w / 2.0 - WIDTH as f64 / 2.0).clamp(SCREEN_MARGIN, max_left);
         self.root.set_margin_start(left as i32);
 
-        if screen_h - (sel.y + sel.h) >= 300.0 {
+        let below = screen_h - (sel.y + sel.h) - GAP - 24.0;
+        let above = sel.y - GAP - 24.0;
+        let room = if below >= 300.0 || below >= above {
             self.root.set_valign(gtk::Align::Start);
-            self.root.set_margin_top((sel.y + sel.h + GAP) as i32);
+            self.root.set_margin_top((sel.y + sel.h + GAP).min(screen_h - 160.0) as i32);
             self.root.set_margin_bottom(0);
-        } else if sel.y >= 300.0 {
+            below
+        } else {
+            // anchored at the bottom so it grows up
             self.root.set_valign(gtk::Align::End);
             self.root.set_margin_bottom((screen_h - sel.y + GAP) as i32);
             self.root.set_margin_top(0);
-        } else {
-            self.root.set_valign(gtk::Align::End);
-            self.root.set_margin_bottom(24);
-            self.root.set_margin_top(0);
-        }
+            above
+        };
+        // 175 ~ buttons + entry + footer
+        self.scroll.set_max_content_height((room - 175.0).clamp(90.0, 420.0) as i32);
 
         self.clear(true);
         self.root.set_visible(true);
