@@ -203,6 +203,9 @@ fn action_button(action: Action) -> gtk::Button {
     let button = gtk::Button::new();
     button.set_child(Some(&content));
     button.add_css_class("action");
+    if action == Action::Lens {
+        button.add_css_class("lens");
+    }
     // don't steal focus from the entry
     button.set_focusable(false);
     button

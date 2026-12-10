@@ -1,6 +1,7 @@
 //! Fullscreen layer-shell window on every monitor + shared state
 
 use crate::actions::ask;
+use crate::actions::lens;
 use crate::actions::qr;
 use crate::actions::{self, Action, Running, Update, ocr};
 use crate::capture;
@@ -312,6 +313,7 @@ impl Session {
 
     fn run_action(self: &Rc<Self>, action: Action) {
         match action {
+            Action::Lens => self.lens(),
             Action::Ask => self.ask(None),
             Action::Text => self.ocr(),
             Action::Qr => self.qr(),
@@ -356,6 +358,7 @@ impl Session {
             Update::Append(text) => self.with_panel(|p| p.append(&text)),
             Update::Link(url) => self.with_panel(|p| p.set_link(url)),
             Update::Conversation(id) => self.state.borrow_mut().conversation = Some(id),
+            Update::Close => self.close(),
         }
     }
 
@@ -400,6 +403,11 @@ impl Session {
         }
         let request = ask::Request { image: self.selection_path(), question, resume };
         ask::run(request, tx, self.running());
+    }
+
+    fn lens(self: &Rc<Self>) {
+        let tx = self.start_job("Wysyłanie do Google Lens…", false);
+        lens::run(self.selection_path(), tx, self.running());
     }
 
     /// for testing: CIRCLE_SEARCH_SELECT="screen,x,y,w,h[,action]"

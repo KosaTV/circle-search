@@ -1,6 +1,7 @@
 //! Actions. Anything slow runs on a thread and sends `Update`s back.
 
 pub mod ask;
+pub mod lens;
 pub mod ocr;
 pub mod qr;
 
@@ -10,16 +11,18 @@ use std::sync::{Arc, Mutex, mpsc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
+    Lens,
     Ask,
     Text,
     Qr,
 }
 
 impl Action {
-    pub const ALL: &[Action] = &[Action::Ask, Action::Text, Action::Qr];
+    pub const ALL: &[Action] = &[Action::Lens, Action::Ask, Action::Text, Action::Qr];
 
     pub fn label(self) -> &'static str {
         match self {
+            Action::Lens => "Lens",
             Action::Ask => "Zapytaj AI",
             Action::Text => "Tekst",
             Action::Qr => "QR",
@@ -28,6 +31,7 @@ impl Action {
 
     pub fn icon(self) -> &'static str {
         match self {
+            Action::Lens => "system-search-symbolic",
             Action::Ask => "starred-symbolic",
             Action::Text => "format-justify-left-symbolic",
             Action::Qr => "view-grid-symbolic",
@@ -41,6 +45,7 @@ pub enum Update {
     Append(String),
     Link(String),
     Conversation(String),
+    Close,
 }
 
 pub type Sender = mpsc::Sender<Update>;
