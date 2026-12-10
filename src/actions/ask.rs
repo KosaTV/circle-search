@@ -62,6 +62,10 @@ fn stream(req: &Request, tx: &Sender, running: &Running) -> Result<(), String> {
     running.set(child.id());
     let stdout = child.stdout.take().expect("stdout is piped");
 
+    // new paragraph after a tool call, otherwise text gets glued together
+    let mut wrote_text = false;
+    let mut after_tool = false;
+
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
         let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
@@ -82,12 +86,18 @@ fn stream(req: &Request, tx: &Sender, running: &Running) -> Result<(), String> {
                             _ => "Pracuję…",
                         };
                         let _ = tx.send(Update::Status(status.into()));
+                        after_tool = wrote_text;
                     }
                     Some("content_block_start") if inner["content_block"]["type"] == "text" => {
                         let _ = tx.send(Update::Status(String::new()));
                     }
                     Some("content_block_delta") => {
                         if let Some(text) = inner["delta"]["text"].as_str() {
+                            if after_tool {
+                                let _ = tx.send(Update::Append("\n\n".into()));
+                                after_tool = false;
+                            }
+                            wrote_text = true;
                             let _ = tx.send(Update::Append(text.to_owned()));
                         }
                     }
