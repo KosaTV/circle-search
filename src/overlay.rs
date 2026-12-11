@@ -220,10 +220,10 @@ impl Session {
             let _ = cr.restore();
             lasso::draw_glow(cr, &sel.lasso, true, t);
         }
-        if let Some((i, stroke)) = &state.stroke {
-            if *i == index {
-                lasso::draw_glow(cr, stroke, false, t);
-            }
+        if let Some((i, stroke)) = &state.stroke
+            && *i == index
+        {
+            lasso::draw_glow(cr, stroke, false, t);
         }
     }
 
