@@ -358,7 +358,6 @@ impl Session {
             Update::Append(text) => self.with_panel(|p| p.append(&text)),
             Update::Link(url) => self.with_panel(|p| p.set_link(url)),
             Update::Conversation(id) => self.state.borrow_mut().conversation = Some(id),
-            Update::Close => self.close(),
         }
     }
 
@@ -406,8 +405,10 @@ impl Session {
     }
 
     fn lens(self: &Rc<Self>) {
-        let tx = self.start_job("Wysyłanie do Google Lens…", false);
-        lens::run(self.selection_path(), tx, self.running());
+        match lens::open(&self.selection_path()) {
+            Ok(()) => self.close(),
+            Err(e) => self.with_panel(|p| p.set_status(&format!("Nie udało się otworzyć Google Lens: {e}"))),
+        }
     }
 
     /// for testing: CIRCLE_SEARCH_SELECT="screen,x,y,w,h[,action]"

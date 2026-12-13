@@ -45,7 +45,6 @@ pub enum Update {
     Append(String),
     Link(String),
     Conversation(String),
-    Close,
 }
 
 pub type Sender = mpsc::Sender<Update>;
