@@ -10,7 +10,13 @@ pub fn notify(message: &str) {
 
 // gtk clipboard dies with the window, wl-copy keeps it
 pub fn copy_text(text: &str) {
-    let child = Command::new("wl-copy").stdin(Stdio::piped()).process_group(0).spawn();
+    // wl-copy stays in background, don't give it our stdout
+    let child = Command::new("wl-copy")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
     match child {
         Ok(mut child) => {
             if let Some(mut stdin) = child.stdin.take() {
